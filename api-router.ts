@@ -356,14 +356,60 @@ const handleLeadsStats = async (req: express.Request, res: express.Response) => 
 
   const totalLeads = (filteredLeads || []).length;
 
+  const nowMs = Date.now();
+  const sevenDaysAgoMs = nowMs - (7 * 24 * 60 * 60 * 1000);
+  const twentyEightDaysAgoMs = nowMs - (28 * 24 * 60 * 60 * 1000);
+
+  let weeklyGenuine = 0;
+  let monthlyGenuine = 0;
+  let hotCount = 0;
+  let warmCount = 0;
+  let coldCount = 0;
+  let humanReviewCount = 0;
+
+  (filteredLeads || []).forEach((lead: any) => {
+    if (lead.status === "GENUINE") {
+      const createdAtMs = lead.created_at ? new Date(lead.created_at).getTime() : nowMs;
+      if (createdAtMs >= sevenDaysAgoMs) weeklyGenuine++;
+      if (createdAtMs >= twentyEightDaysAgoMs) monthlyGenuine++;
+
+      const cat = lead.form_data?.category || lead.category || 'HOT';
+      if (cat === 'HOT') hotCount++;
+      else if (cat === 'WARM') warmCount++;
+      else if (cat === 'COLD') coldCount++;
+      else if (cat === 'HUMAN_REVIEW') humanReviewCount++;
+    }
+  });
+
+  let domainOrClientId = (client_id && typeof client_id === "string") ? client_id : "all";
+  if (domainOrClientId === 'gold_spar' || domainOrClientId.includes('gold')) {
+    domainOrClientId = 'goldspar.com.au';
+  }
+
   res.json({
     status: "success",
     client_id: client_id || "all",
+    domain: domainOrClientId,
+    total_leads: totalLeads,
+    genuine_leads: genuineCount,
+    spam_leads: spamCount,
+    weekly_genuine_leads: weeklyGenuine,
+    monthly_genuine_leads: monthlyGenuine,
+    hot_leads: hotCount,
+    warm_leads: warmCount,
+    cold_leads: coldCount,
+    human_review_leads: humanReviewCount,
     date_range: { start: start_date || null, end: end_date || null },
     summary: { 
       total_leads: totalLeads, 
       genuine_leads: genuineCount, 
       spam_leads: spamCount, 
+      weekly_genuine_leads: weeklyGenuine,
+      monthly_genuine_leads: monthlyGenuine,
+      hot_leads: hotCount,
+      warm_leads: warmCount,
+      cold_leads: coldCount,
+      human_review_leads: humanReviewCount,
       spam_rate_percentage: totalLeads > 0 ? Math.round((spamCount / totalLeads) * 100) : 0 
     },
     daily_breakdown: Object.keys(dailyBreakdown).sort().map((date) => ({ date, ...dailyBreakdown[date] })),
