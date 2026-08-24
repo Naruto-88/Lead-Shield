@@ -519,16 +519,6 @@ Return JSON format: { "verdict": "GENUINE" | "SPAM", "category": "HOT"|"WARM"|"C
           action: 'increment',
           lead_timestamp: logTimestamp
         })
-      }).then(response => {
-        console.log(`[SEO Dashboard Webhook Dispatch] Live Genuine Lead sent for ${domainOrClientId}. Category: ${category} (${score} pts)`);
-      }).catch(err => {
-        console.error(`[SEO Dashboard Webhook Dispatch Error]:`, err.message);
-      });
-    } catch (dispatchErr) {
-      console.error('[SEO Dashboard Webhook Error]:', dispatchErr);
-    }
-  }
-        console.log(`[SEO Dashboard Webhook Dispatch] Live Genuine Lead sent for ${domainOrClientId}. Status: ${response.status}`);
       }).catch(err => {
         console.error(`[SEO Dashboard Webhook Dispatch Error]:`, err.message);
       });
