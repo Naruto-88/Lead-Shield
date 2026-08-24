@@ -751,6 +751,9 @@ apiRouter.post("/api/admin/update-lead-category", async (req, res) => {
     return res.status(500).json({ error: err.message });
   }
 });
+
+// Insert a past historical lead into Lead Shield with a custom date and dispatch to SEO Dashboard
+apiRouter.post("/api/admin/insert-past-lead", async (req, res) => {
   const { client_id, created_at, name, email, phone, message } = req.body;
   if (!client_id || !created_at) return res.status(400).json({ error: "client_id and created_at are required" });
 
