@@ -1390,15 +1390,68 @@ export default function Dashboard() {
       if (fetched.users) setUsers(fetched.users);
       if (fetched.n8nConfigs) setN8nConfigs(fetched.n8nConfigs);
     }
-
+    // Reset modal form
     setNewBizName('');
+    setNewBizShortCode('');
     setNewBizEmail('');
     setNewBizUsername('');
     setNewBizPassword('');
-    setNewBizHasSeo(true);
-    setNewBizHasGoogleAds(false);
-    setNewBizHasFbAds(false);
-    setNewBizHasGmb(false);
+    setShowAddClientModal(false);
+  };
+
+  // Manual Lead Qualification Category Override & DB Persistence
+  const handleUpdateLeadCategory = async (leadId: number, newCategory: LeadCategory) => {
+    const scoresMap: Record<LeadCategory, number> = {
+      HOT: 10,
+      WARM: 5,
+      COLD: 2,
+      HUMAN_REVIEW: 1,
+      DISQUALIFIED: 0
+    };
+
+    const newScore = scoresMap[newCategory];
+    const newStatus: 'GENUINE' | 'SPAM' = newCategory === 'DISQUALIFIED' ? 'SPAM' : 'GENUINE';
+
+    // 1. Optimistic UI State Update
+    setLeads(prev => prev.map(l => {
+      if (l.id === leadId) {
+        return {
+          ...l,
+          status: newStatus,
+          category: newCategory,
+          score: newScore,
+          form_data: { ...(l.form_data || {}), category: newCategory, score: newScore },
+          ai_reason: `Manual Override: Changed to ${newCategory} (${newScore} PTS)`
+        };
+      }
+      return l;
+    }));
+
+    if (selectedAuditLead && selectedAuditLead.id === leadId) {
+      setSelectedAuditLead(prev => prev ? {
+        ...prev,
+        status: newStatus,
+        category: newCategory,
+        score: newScore,
+        form_data: { ...(prev.form_data || {}), category: newCategory, score: newScore },
+        ai_reason: `Manual Override: Changed to ${newCategory} (${newScore} PTS)`
+      } : null);
+    }
+
+    // 2. Save directly to Supabase DB via backend endpoint
+    try {
+      const res = await fetch('/api/admin/update-lead-category', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lead_id: leadId, category: newCategory })
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        console.error("Failed to persist category override in DB:", err);
+      }
+    } catch (err) {
+      console.error("Error updating lead category:", err);
+    }
   };
 
   const handleToggleClientStatus = async (clientId: string) => {
@@ -3368,18 +3421,26 @@ export default function Dashboard() {
                                     ))}
                                   </td>
                                   <td className="p-4">
-                                     {(() => {
-                                       const cat = getLeadCategoryMeta(l);
-                                       return (
-                                         <div className="flex flex-col gap-1 items-start">
-                                           <span className={`inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full text-[9px] font-black uppercase tracking-wider border shadow-xs ${cat.badgeBg}`}>
-                                             <span>{cat.icon}</span>
-                                             <span>{cat.label}</span>
-                                             <span className="font-mono text-[8.5px] opacity-90 bg-black/40 px-1.5 py-0.5 rounded-md font-bold ml-0.5 border border-white/10">{cat.score} PTS</span>
-                                           </span>
-                                         </div>
-                                       );
-                                     })()}
+                                    {(() => {
+                                      const cat = getLeadCategoryMeta(l);
+                                      const activeCategory = l.category || (l.form_data?.category as string) || (l.status === 'SPAM' ? 'DISQUALIFIED' : cat.category);
+                                      return (
+                                        <div className="flex flex-col gap-1 items-start">
+                                          <select
+                                            value={activeCategory}
+                                            onChange={(e) => handleUpdateLeadCategory(l.id, e.target.value as any)}
+                                            className={`text-[9.5px] font-black uppercase tracking-wider rounded-xl py-1 px-2.5 outline-none cursor-pointer border shadow-xs transition hover:scale-105 ${cat.badgeBg}`}
+                                            title="Click to manually override Lead Qualification Category"
+                                          >
+                                            <option value="HOT" className="bg-[#0d0722] text-orange-400 font-bold">🔥 HOT (10 PTS)</option>
+                                            <option value="WARM" className="bg-[#0d0722] text-amber-300 font-bold">☀️ WARM (5 PTS)</option>
+                                            <option value="COLD" className="bg-[#0d0722] text-cyan-300 font-bold">❄️ COLD (2 PTS)</option>
+                                            <option value="HUMAN_REVIEW" className="bg-[#0d0722] text-slate-200 font-bold">👤 HUMAN REVIEW (1 PT)</option>
+                                            <option value="DISQUALIFIED" className="bg-[#0d0722] text-rose-400 font-bold">🚫 DISQUALIFIED (0 PTS)</option>
+                                          </select>
+                                        </div>
+                                      );
+                                    })()}
                                   </td>
                                   <td className="p-4">
                                     {(() => {

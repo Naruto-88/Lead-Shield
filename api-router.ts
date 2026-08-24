@@ -672,8 +672,85 @@ apiRouter.post("/api/admin/sync-historical-leads", async (req, res) => {
   }
 });
 
-// Insert a past historical lead into Lead Shield with a custom date and dispatch to SEO Dashboard
-apiRouter.post("/api/admin/insert-past-lead", async (req, res) => {
+// Manual Lead Category Override Endpoint (Persists in Supabase DB & SEO Dashboard)
+apiRouter.post("/api/admin/update-lead-category", async (req, res) => {
+  const { lead_id, category } = req.body;
+  if (!lead_id || !category) {
+    return res.status(400).json({ error: "lead_id and category are required" });
+  }
+
+  const scoresMap: Record<string, number> = {
+    HOT: 10,
+    WARM: 5,
+    COLD: 2,
+    HUMAN_REVIEW: 1,
+    DISQUALIFIED: 0
+  };
+
+  const newScore = scoresMap[category] !== undefined ? scoresMap[category] : 10;
+  const newStatus = category === 'DISQUALIFIED' ? 'SPAM' : 'GENUINE';
+
+  try {
+    const { data: existingLead, error: fetchErr } = await supabaseAdmin
+      .from('leads')
+      .select('*')
+      .eq('id', lead_id)
+      .single();
+
+    if (fetchErr || !existingLead) {
+      return res.status(404).json({ error: "Lead record not found in Database." });
+    }
+
+    const updatedFormData = {
+      ...(existingLead.form_data || {}),
+      category: category,
+      score: newScore
+    };
+
+    const { data: updatedLead, error: updateErr } = await supabaseAdmin
+      .from('leads')
+      .update({
+        form_data: updatedFormData,
+        status: newStatus,
+        ai_reason: `Manual Human Override: ${category} (${newScore} PTS)`
+      })
+      .eq('id', lead_id)
+      .select()
+      .single();
+
+    if (updateErr) throw updateErr;
+
+    let domainOrClientId = existingLead.client_id;
+    if (existingLead.client_id === 'gold_spar' || existingLead.client_id.includes('gold')) {
+      domainOrClientId = 'goldspar.com.au';
+    }
+
+    const seoDashboardWebhookUrl = 'https://seodashboard.netstripes.au/api/webhook/receive-lead';
+    fetch(seoDashboardWebhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_id: domainOrClientId,
+        domain: domainOrClientId,
+        status: newStatus,
+        category: category,
+        score: newScore,
+        action: 'override_update',
+        lead_timestamp: existingLead.created_at || new Date().toISOString()
+      })
+    }).catch(err => {
+      console.error("[SEO Dashboard Override Webhook Error]:", err.message);
+    });
+
+    return res.json({
+      success: true,
+      message: `Lead #${lead_id} updated to ${category} (${newScore} PTS) in Database.`,
+      lead: updatedLead
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
   const { client_id, created_at, name, email, phone, message } = req.body;
   if (!client_id || !created_at) return res.status(400).json({ error: "client_id and created_at are required" });
 
