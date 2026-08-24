@@ -444,20 +444,60 @@ const handleReceiveLead = async (req: express.Request, res: express.Response) =>
     } catch (err: any) { console.error("n8n Webhook Error:", err.message); }
   }
 
+  let category = req.body.category || req.body.lead_category || null;
+  let score = req.body.score || req.body.lead_score || null;
+
   if (!status) {
     if (process.env.GEMINI_API_KEY) {
       try {
         const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-        const response = await ai.models.generateContent({ model: "gemini-3.5-flash", contents: `Instruction rules:\n${config.gemini_prompt}\n\nReview:\n${payload_text}`, config: { responseMimeType: "application/json" } });
+        const systemPrompt = `${config.gemini_prompt}\n\nClassify into Netstripes 5-Tier Qualification Model in JSON:
+- HOT (10 pts): Clear buying intent, relevant service enquiry, qualified prospect.
+- WARM (5 pts): Genuine enquiry with moderate intent or incomplete qualification.
+- COLD (2 pts): Low buying intent, vague or early stage enquiry.
+- HUMAN_REVIEW (1 pt): Ambiguous or conflicting info needing manual review.
+- DISQUALIFIED (0 pts): Spam, duplicate, vendor, or competitor pitch.
+
+Return JSON format: { "verdict": "GENUINE" | "SPAM", "category": "HOT"|"WARM"|"COLD"|"HUMAN_REVIEW"|"DISQUALIFIED", "score": 10|5|2|1|0, "reason": "Analytical rationale" }`;
+
+        const response = await ai.models.generateContent({ model: "gemini-3.5-flash", contents: `Rules:\n${systemPrompt}\n\nForm Submission Payload:\n${payload_text}`, config: { responseMimeType: "application/json" } });
         const parsed = JSON.parse((response.text || "").trim());
-        status = parsed.verdict || "GENUINE"; ai_reason = parsed.reason || "Evaluated by LeadShield Gemini Core Node.";
-      } catch { status = "GENUINE"; ai_reason = "Failsafe heuristic: Safe query pass."; }
-    } else { status = "GENUINE"; ai_reason = "Local Heuristic: Genuine form inquiry context matched."; }
+        status = parsed.verdict || "GENUINE";
+        category = parsed.category || (status === 'SPAM' ? 'DISQUALIFIED' : 'HOT');
+        score = parsed.score !== undefined ? parsed.score : (status === 'SPAM' ? 0 : 10);
+        ai_reason = parsed.reason || "Evaluated by LeadShield Gemini Core Node.";
+      } catch { 
+        status = "GENUINE"; 
+        category = "HOT";
+        score = 10;
+        ai_reason = "Failsafe heuristic: Safe query pass."; 
+      }
+    } else { 
+      status = "GENUINE"; 
+      category = "HOT";
+      score = 10;
+      ai_reason = "Local Heuristic: Genuine form inquiry context matched."; 
+    }
   }
 
-  const { data: insertedLead, error } = await supabase.from('leads').insert({ client_id, form_data, status: status as "GENUINE" | "SPAM", ai_reason, channel, created_at: logTimestamp }).select().single();
+  if (!category) {
+    if (status === 'SPAM') {
+      category = 'DISQUALIFIED'; score = 0;
+    } else {
+      category = 'HOT'; score = 10;
+    }
+  }
 
-  // Instant Outbound Webhook dispatch to SEO Dashboard (Real-Time Per Lead Increment)
+  const { data: insertedLead, error } = await supabase.from('leads').insert({ 
+    client_id, 
+    form_data: { ...form_data, category, score }, 
+    status: status as "GENUINE" | "SPAM", 
+    ai_reason, 
+    channel, 
+    created_at: logTimestamp 
+  }).select().single();
+
+  // Instant Outbound Webhook dispatch to SEO Dashboard (Real-Time Per Lead Increment with 5-Tier Category)
   if (status === 'GENUINE') {
     try {
       let domainOrClientId = client_id;
@@ -474,10 +514,20 @@ const handleReceiveLead = async (req: express.Request, res: express.Response) =>
           client_id: domainOrClientId,
           domain: domainOrClientId,
           status: 'GENUINE',
+          category: category,
+          score: score,
           action: 'increment',
           lead_timestamp: logTimestamp
         })
       }).then(response => {
+        console.log(`[SEO Dashboard Webhook Dispatch] Live Genuine Lead sent for ${domainOrClientId}. Category: ${category} (${score} pts)`);
+      }).catch(err => {
+        console.error(`[SEO Dashboard Webhook Dispatch Error]:`, err.message);
+      });
+    } catch (dispatchErr) {
+      console.error('[SEO Dashboard Webhook Error]:', dispatchErr);
+    }
+  }
         console.log(`[SEO Dashboard Webhook Dispatch] Live Genuine Lead sent for ${domainOrClientId}. Status: ${response.status}`);
       }).catch(err => {
         console.error(`[SEO Dashboard Webhook Dispatch Error]:`, err.message);

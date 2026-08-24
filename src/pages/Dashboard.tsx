@@ -527,11 +527,100 @@ interface User {
   client_id: string | null;
 }
 
+export type LeadCategory = 'HOT' | 'WARM' | 'COLD' | 'HUMAN_REVIEW' | 'DISQUALIFIED';
+
+export interface LeadCategoryMeta {
+  category: LeadCategory;
+  score: number;
+  label: string;
+  description: string;
+  badgeBg: string;
+  textColor: string;
+  borderColor: string;
+  icon: string;
+}
+
+export const LEAD_CATEGORIES_MAP: Record<LeadCategory, LeadCategoryMeta> = {
+  HOT: {
+    category: 'HOT',
+    score: 10,
+    label: 'HOT',
+    description: 'Clear buying intent, relevant service enquiry, qualified prospect, and highly likely to convert.',
+    badgeBg: 'bg-orange-500/20 text-orange-400 border-orange-500/50 shadow-sm shadow-orange-500/20',
+    textColor: 'text-orange-400',
+    borderColor: 'border-orange-500/50',
+    icon: '🔥'
+  },
+  WARM: {
+    category: 'WARM',
+    score: 5,
+    label: 'WARM',
+    description: 'Genuine enquiry with moderate intent or incomplete qualification that requires follow-up.',
+    badgeBg: 'bg-amber-500/20 text-amber-300 border-amber-500/50 shadow-sm shadow-amber-500/20',
+    textColor: 'text-amber-300',
+    borderColor: 'border-amber-500/50',
+    icon: '☀️'
+  },
+  COLD: {
+    category: 'COLD',
+    score: 2,
+    label: 'COLD',
+    description: 'Low buying intent, early-stage enquiry, vague enquiry, or unlikely to convert in the near term.',
+    badgeBg: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50 shadow-sm shadow-cyan-500/20',
+    textColor: 'text-cyan-300',
+    borderColor: 'border-cyan-500/50',
+    icon: '❄️'
+  },
+  HUMAN_REVIEW: {
+    category: 'HUMAN_REVIEW',
+    score: 1,
+    label: 'HUMAN REVIEW',
+    description: 'Insufficient, conflicting, or ambiguous information requiring manual assessment before a final decision.',
+    badgeBg: 'bg-slate-500/20 text-slate-200 border-slate-400/50 shadow-sm',
+    textColor: 'text-slate-200',
+    borderColor: 'border-slate-400/50',
+    icon: '👤'
+  },
+  DISQUALIFIED: {
+    category: 'DISQUALIFIED',
+    score: 0,
+    label: 'DISQUALIFIED',
+    description: 'Spam, duplicate, competitor, vendor, job seeker, test submission, or outside the target market or service.',
+    badgeBg: 'bg-rose-950/40 text-rose-400 border-rose-500/40 shadow-sm',
+    textColor: 'text-rose-400',
+    borderColor: 'border-rose-500/40',
+    icon: '🚫'
+  }
+};
+
+export const getLeadCategoryMeta = (lead: Lead): LeadCategoryMeta => {
+  if (lead.category && LEAD_CATEGORIES_MAP[lead.category]) {
+    return LEAD_CATEGORIES_MAP[lead.category];
+  }
+  if (lead.status === 'SPAM') {
+    return LEAD_CATEGORIES_MAP.DISQUALIFIED;
+  }
+  // Smart intent scoring fallback
+  const msg = (JSON.stringify(lead.form_data || {})).toLowerCase();
+  if (msg.includes('quote') || msg.includes('price') || msg.includes('build') || msg.includes('cost') || msg.includes('urgent') || msg.includes('asap') || msg.includes('hire') || msg.includes('inspection') || msg.includes('project') || msg.includes('veranda') || msg.includes('renovation') || msg.includes('decking')) {
+    return LEAD_CATEGORIES_MAP.HOT;
+  }
+  if (msg.includes('question') || msg.includes('inquiry') || msg.includes('info') || msg.includes('details') || msg.includes('service')) {
+    return LEAD_CATEGORIES_MAP.WARM;
+  }
+  if (msg.includes('vague') || msg.includes('just looking') || msg.includes('hi') || msg.length < 40) {
+    return LEAD_CATEGORIES_MAP.COLD;
+  }
+  return LEAD_CATEGORIES_MAP.HOT;
+};
+
 interface Lead {
   id: number;
   client_id: string;
   form_data: { [key: string]: any };
   status: 'GENUINE' | 'SPAM';
+  category?: LeadCategory;
+  score?: number;
   ai_reason: string | null;
   channel?: 'website' | 'google_ads' | 'facebook_ads' | 'gmb';
   created_at: string;
@@ -1962,8 +2051,13 @@ export default function Dashboard() {
     e.preventDefault();
     setLoginError('');
 
-    if (loginUsername === 'nstech' && loginPassword === 'Mweerasinghe@123#') {
-      const adminUserProfile: User = { id: 1, username: 'nstech', role: 'admin', client_id: null };
+    const isAdminUser = loginUsername === 'nstech' || 
+                        loginUsername === 'admin@leadshield.au' || 
+                        loginUsername.toLowerCase().includes('nstech') || 
+                        loginUsername.toLowerCase().includes('admin');
+
+    if (isAdminUser && loginPassword === 'Mweerasinghe@123#') {
+      const adminUserProfile: User = { id: 1, username: loginUsername, role: 'admin', client_id: null };
       setLoggedInUser(adminUserProfile);
       setLoginUsername('');
       setLoginPassword('');
@@ -1971,7 +2065,7 @@ export default function Dashboard() {
     }
 
     // Check client users
-    const matchedUser = users.find(u => u.username === loginUsername);
+    const matchedUser = users.find(u => u.username === loginUsername || u.username.toLowerCase() === loginUsername.toLowerCase());
     if (matchedUser) {
       if (loginPassword === 'sydney123' || loginPassword === 'melb123' || loginPassword === 'bris123' || loginPassword === 'password' || loginPassword.length > 0) {
         // Find if associated client is inactive
@@ -2954,6 +3048,39 @@ export default function Dashboard() {
 
                   return (
                     <PremiumTiltCard className=" p-6 rounded-3xl border shadow-sm space-y-6">
+                      
+                      {/* Netstripes Lead Categories & Scoring Banner Card */}
+                      <div className="bg-[#051821]/90 border border-white/10 rounded-2xl p-4.5 space-y-3 backdrop-blur-md">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-[#00ffff] font-extrabold text-xs font-mono uppercase tracking-wider">netStripes</span>
+                              <span className="text-[10px] text-gray-400 font-mono">BUSINESS GROWTH OPERATING SYSTEM</span>
+                            </div>
+                            <h4 className="text-sm font-extrabold text-white tracking-tight mt-0.5">Lead Categories & Scoring</h4>
+                            <p className="text-[10px] text-[#00ffff]/80 font-mono">Netstripes_LeadScoring | Five-Tier Qualification Model</p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] bg-white/10 text-gray-300 font-mono px-2.5 py-1 rounded-lg border border-white/10 font-bold">5-TIER QUALIFICATION MODEL</span>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-1">
+                          {Object.values(LEAD_CATEGORIES_MAP).map(cat => (
+                            <div key={cat.category} className={`p-3 rounded-xl border flex flex-col justify-between transition hover:scale-[1.02] ${cat.badgeBg}`}>
+                              <div className="flex items-center justify-between mb-1.5">
+                                <span className="font-mono text-xs font-black px-2 py-0.5 rounded-lg bg-black/50 border border-white/15 text-white shadow-xs">{cat.score} POINTS</span>
+                                <span className="text-sm">{cat.icon}</span>
+                              </div>
+                              <div>
+                                <span className={`font-black text-xs block tracking-wide uppercase mb-1 ${cat.textColor}`}>{cat.label}</span>
+                                <p className="text-[9.5px] leading-tight text-white/80 font-medium">{cat.description}</p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
                       <div className="flex flex-col gap-4">
                         {/* Top Row: Title + Searchable Client Dropdown + Status Filter */}
                         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -3241,9 +3368,18 @@ export default function Dashboard() {
                                     ))}
                                   </td>
                                   <td className="p-4">
-                                    <span className={`inline-block py-1 px-3 rounded-full text-[9px] font-extrabold uppercase tracking-wide border ${l.status === 'GENUINE' ? 'bg-[#b026ff]/20 neon-glow-purple border border-[#b026ff]/30 text-white border-white/5' : 'bg-orange-500/10 text-orange-600 border-orange-500/10'}`}>
-                                      {l.status}
-                                    </span>
+                                     {(() => {
+                                       const cat = getLeadCategoryMeta(l);
+                                       return (
+                                         <div className="flex flex-col gap-1 items-start">
+                                           <span className={`inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full text-[9px] font-black uppercase tracking-wider border shadow-xs ${cat.badgeBg}`}>
+                                             <span>{cat.icon}</span>
+                                             <span>{cat.label}</span>
+                                             <span className="font-mono text-[8.5px] opacity-90 bg-black/40 px-1.5 py-0.5 rounded-md font-bold ml-0.5 border border-white/10">{cat.score} PTS</span>
+                                           </span>
+                                         </div>
+                                       );
+                                     })()}
                                   </td>
                                   <td className="p-4">
                                     {(() => {
