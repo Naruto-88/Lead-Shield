@@ -553,7 +553,7 @@ Return JSON format: { "verdict": "GENUINE" | "SPAM", "category": "HOT"|"WARM"|"C
       
       const seoDashboardWebhookUrl = 'https://seodashboard.netstripes.au/api/webhook/receive-lead';
       
-      fetch(seoDashboardWebhookUrl, {
+      const webhookRes = await fetch(seoDashboardWebhookUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -565,9 +565,8 @@ Return JSON format: { "verdict": "GENUINE" | "SPAM", "category": "HOT"|"WARM"|"C
           action: 'increment',
           lead_timestamp: logTimestamp
         })
-      }).catch(err => {
-        console.error(`[SEO Dashboard Webhook Dispatch Error]:`, err.message);
       });
+      console.log(`[SEO Dashboard Webhook Dispatch] Live Genuine Lead sent for ${domainOrClientId}. Category: ${category} (${score} pts). Status: ${webhookRes.status}`);
     } catch (dispatchErr) {
       console.error('[SEO Dashboard Webhook Error]:', dispatchErr);
     }
@@ -726,7 +725,7 @@ apiRouter.post("/api/admin/update-lead-category", async (req, res) => {
     }
 
     const seoDashboardWebhookUrl = 'https://seodashboard.netstripes.au/api/webhook/receive-lead';
-    fetch(seoDashboardWebhookUrl, {
+    await fetch(seoDashboardWebhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -738,8 +737,6 @@ apiRouter.post("/api/admin/update-lead-category", async (req, res) => {
         action: 'override_update',
         lead_timestamp: existingLead.created_at || new Date().toISOString()
       })
-    }).catch(err => {
-      console.error("[SEO Dashboard Override Webhook Error]:", err.message);
     });
 
     return res.json({
