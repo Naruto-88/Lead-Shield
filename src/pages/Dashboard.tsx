@@ -3430,7 +3430,7 @@ export default function Dashboard() {
                                             value={activeCategory}
                                             onChange={(e) => handleUpdateLeadCategory(l.id, e.target.value as any)}
                                             className={`text-[9.5px] font-black uppercase tracking-wider rounded-xl py-1 px-2.5 outline-none cursor-pointer border shadow-xs transition hover:scale-105 ${cat.badgeBg}`}
-                                            title="Click to manually override Lead Qualification Category"
+                                            title={l.ai_reason ? `${cat.label}: ${l.ai_reason}\n\n(Click to manually override)` : `${cat.label}: ${cat.description}\n\n(Click to manually override)`}
                                           >
                                             <option value="HOT" className="bg-[#0d0722] text-orange-400 font-bold">🔥 HOT (10 PTS)</option>
                                             <option value="WARM" className="bg-[#0d0722] text-amber-300 font-bold">☀️ WARM (5 PTS)</option>
