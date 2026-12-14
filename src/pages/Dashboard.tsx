@@ -3425,12 +3425,11 @@ export default function Dashboard() {
                                       const cat = getLeadCategoryMeta(l);
                                       const activeCategory = l.category || (l.form_data?.category as string) || (l.status === 'SPAM' ? 'DISQUALIFIED' : cat.category);
                                       return (
-                                        <div className="flex flex-col gap-1 items-start">
+                                        <div className="relative group flex flex-col gap-1 items-start">
                                           <select
                                             value={activeCategory}
                                             onChange={(e) => handleUpdateLeadCategory(l.id, e.target.value as any)}
                                             className={`text-[9.5px] font-black uppercase tracking-wider rounded-xl py-1 px-2.5 outline-none cursor-pointer border shadow-xs transition hover:scale-105 ${cat.badgeBg}`}
-                                            title={l.ai_reason ? `${cat.label}: ${l.ai_reason}\n\n(Click to manually override)` : `${cat.label}: ${cat.description}\n\n(Click to manually override)`}
                                           >
                                             <option value="HOT" className="bg-[#0d0722] text-orange-400 font-bold">🔥 HOT (10 PTS)</option>
                                             <option value="WARM" className="bg-[#0d0722] text-amber-300 font-bold">☀️ WARM (5 PTS)</option>
@@ -3438,6 +3437,15 @@ export default function Dashboard() {
                                             <option value="HUMAN_REVIEW" className="bg-[#0d0722] text-slate-200 font-bold">👤 HUMAN REVIEW (1 PT)</option>
                                             <option value="DISQUALIFIED" className="bg-[#0d0722] text-rose-400 font-bold">🚫 DISQUALIFIED (0 PTS)</option>
                                           </select>
+                                          <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-0 bottom-full mb-2 z-50 w-72 p-3 rounded-xl bg-[#0d0722] border border-[#b026ff]/40 shadow-xl text-left">
+                                            <div className={`text-[10px] font-black uppercase tracking-wider mb-1 ${cat.textColor}`}>
+                                              {cat.icon} {cat.label} ({cat.score} PTS)
+                                            </div>
+                                            <p className="text-[11px] leading-relaxed text-gray-200 font-normal normal-case">
+                                              {l.ai_reason || cat.description}
+                                            </p>
+                                            <div className="text-[9px] text-gray-400 mt-1.5 italic">Click badge to manually override</div>
+                                          </div>
                                         </div>
                                       );
                                     })()}
